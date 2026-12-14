@@ -1,0 +1,23 @@
+{
+  "name": "roomnote",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "tsc --noEmit && biome check .",
+    "fix": "biome check . --write .",
+    "build": "esbuild src/main.ts --bundle --format=esm --target=safari16,es2022 --minify --outfile=public/app.js && esbuild src/model.ts --format=esm --platform=node --bundle --outfile=public/model.mjs",
+    "start": "node server.mjs",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "lucide": "^0.540.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/three": "^0.180.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}
