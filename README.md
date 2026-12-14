@@ -1,82 +1,81 @@
 # Roomnote
 
-住まいの平面図に家具を置き、俯瞰の3Dと室内からの見え方を確認できるローカルアプリです。ブラウザでの操作とローカルAPIが同じ保存データを使います。サンプルは架空のワンルームです。
+macOS 用の家具配置アプリ。平面図と俯瞰の3D、室内視点を切り替えて複数の配置を比較できます。アプリと CLI は同じ Swift のモデルと JSON を使います。サーバーや外部サービスの設定は不要です。
 
-## 起動
+## ビルドと起動
 
-Node.js 22 以上、npm、WebGL 2 が使えるブラウザを用意します。
+macOS 15 以上、Swift 6 と macOS SDK を含む Xcode を使用します。外部パッケージはありません。
 
 ```sh
-npm ci
-npm run build
-npm start
+./build.sh
+open Roomnote.app
 ```
 
-[Roomnote を開く](http://127.0.0.1:4327/)
+初回は架空のワンルームが開きます。次回以降は Finder から `Roomnote.app` を開けます。アプリはローカルビルド用のアドホック署名です。ソースを Xcode で開くときは `Package.swift` を選びます。
 
-Mac では `Roomnote.command` をダブルクリックしても起動できます。Safari が開いたらターミナルはそのままにします。停止はターミナルで Control + C。ポートを変える場合は `PORT=4328 npm start` のように指定できます。サーバーはループバックのみで待ち受けます。
+## 操作
 
-## 配置を試す
+| 場所 | 操作 |
+| --- | --- |
+| 家具 | クリックで空き場所に追加、平面図までドラッグして位置を指定 |
+| 平面図 | ドラッグで移動、四隅でサイズ変更、右の欄で数値入力 |
+| 矢印キー | 1 cm 移動。Shift 併用で 10 cm |
+| Option + ドラッグ | 1 cm 刻み |
+| R ／ Shift + R | 右 ／ 左に 90° 回転 |
+| ⌘D ／ Delete | 複製 ／ 削除 |
+| ⌘Z ／ ⇧⌘Z | 取り消し ／ やり直し |
+| 定規 | ドラッグした2点間の距離 |
+| 案のメニュー | 切り替え、名前変更、複製、比較、初期配置、削除 |
+| 3D | ドラッグで俯瞰角度、スクロールで拡大縮小 |
+| 視点 | 小さい平面図でカメラを移動、扇の先で向きを指定。映像のドラッグで見回し、矢印キーで移動 |
+| 書き出し | 平面図の SVG、視点の JPEG、全案の JSON |
 
-- **平面図**　左の一覧から家具をドラッグして置きます。クリックすると画面中央付近の空き場所を探します。家具を選び、四隅の丸をドラッグすると幅と奥行きを調整できます。右側には寸法、色、回転、周囲の空きがあります。
-- **微調整**　矢印キーで 1 cm、Shift と矢印で 10 cm 移動。ドラッグは通常 5 cm 刻みで、Option / Alt を押しながらだと 1 cm 刻みです。R で右回転、Shift + R で左回転、⌘D で複製、Delete で削除。⌘Z と ⇧⌘Z で戻す・やり直す操作ができます。Windows では ⌘ の代わりに Ctrl を使います。
-- **距離**　周囲の空きは図の上下左右のうち、家具の幅または奥行きにかかる物までの最短距離です。角からの距離や通路の幅は定規で測れます。重なりは家具の外接長方形で判定します。扉の可動域は注意として表示します。椅子を引く動作、引き出し、施工誤差などは別途ご確認ください。
-- **別案**　レイアウト名の横の「…」から複製し、「比較」で2案を並べられます。平面図は SVG、視点の3D画像は JPEG、全案は JSON で書き出せます。
-- **3D**　ドラッグで回転、スクロールで拡大できます。俯瞰では壁を低くして表示します。
-- **視点**　小さな図をクリックしてカメラを置き、扇の先をドラッグして向けます。映像をドラッグしても見回せます。矢印キーで前後左右に移動できます。目線の高さや画角を調整したら「この視点を登録」で同じ案の中にカメラ設定を保存できます。狭い画面では下部の「詳細」から操作してください。
+寸法の単位は cm です。周囲の空きと衝突は家具の外接長方形で計算します。扉の可動域などは注意として扱います。引き出しや椅子を引く距離、施工上の誤差は別途ご確認ください。3D は簡略モデルです。
 
-## 写真風のイメージを依頼する
+## 構図と写真
 
-1. 「視点」で構図を決めて「写真用に保存」を押します。表示中の配置を固定した JPEG と JSON が `data/views/` に保存されます。
-2. このフォルダを読めて画像生成が使えるアシスタントに「Roomnote の最新の視点で写真にして」と依頼します。過去の構図を指定するときは保存後にコピーした依頼文が使えます。
-3. アシスタントは `data/views/latest.json` の id または指定された id を使い、同名の `.jpg` を構図の参照画像、`.json` を寸法・家具・カメラの資料として参照します。写真風の画像には配置や大きさのずれが生じることがあります。
+「視点」の＋でカメラ設定を案ごとに登録できます。「構図保存」は、その時点の家具配置とカメラ、間取り、1536 × 1024 の3D画像をまとめて記録します。以降の編集は保存済みの構図に影響しません。
 
-アプリだけで作るのは3Dのプレビューです。アプリから画像生成サービスへの自動送信や課金はありません。書き出したファイルには間取りが含まれます。
+写真風の仕上げは、このフォルダを読める画像生成対応のアシスタントに依頼します。保存画面で依頼文をコピーできます。アプリから画像や間取りが自動で送信されることはありません。
 
-## データとバックアップ
+## CLI
 
-- `data/initial.json` は初期配置、`data/room.json` は作業中の全案です。初回起動時にファイルがなければサンプルで作成します。既存の間取りで使う場合は初回起動前に `initial.json` を配置します。別の保存場所は環境変数 `ROOMNOTE_DATA` で指定できます。
-- 家具の編集は自動保存され、変更前のデータを最大50回分 `data/backup/` に残します。復元するときはサーバーを止め、現在のファイルを退避してから復元したい JSON を `room.json` としてコピーし、再起動後にページを再読み込みします。
-- 同じ保存場所に対して複数のサーバーを起動しないでください。ブラウザのタブは複数開けます。別のタブやAPIからの更新は約2秒ごとに確認します。競合時には表示中の案を別案として残せます。
-- `data/` と `tmp/` は Git の対象外です。必要なバックアップは別途保存してください。
-
-## ローカルAPIで配置を操作する
-
-アシスタントが操作するときも、起動中は保存ファイルを直接編集せずにAPIを使います。下の例では現在の案を複製して、コピーの最初の家具だけを右に 10 cm 動かします。
-
-```js
-const base = 'http://127.0.0.1:4327/api'
-const state = await (await fetch(base + '/state')).json()
-const plan = state.plans.find((p) => p.id === state.active)
-const item = plan.items[0]
-const response = await fetch(base + '/actions', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    revision: state.revision,
-    planId: plan.id,
-    actions: [
-      { op: 'copy', name: '位置の比較' },
-      { op: 'set', id: item.id, props: { x: item.x + 10 } },
-    ],
-  }),
-})
-console.log(response.status, await response.json())
-console.log(await (await fetch(base + '/inspect')).json())
+```sh
+./roomnote layout list
+./roomnote layout duplicate "ワンルーム" "別案"
+./roomnote furniture list
+./roomnote furniture move "電子ピアノ" --dx 20
+./roomnote furniture rotate "音楽机" --degrees 90
+./roomnote furniture resize "音楽机" --w 140 --d 70
+./roomnote camera set --angle 300 --eye 145 --fov 82
+./roomnote inspect
+./roomnote latest
+./roomnote --help
 ```
 
-| API                   | 用途                                              |
-| --------------------- | ------------------------------------------------- |
-| GET /api/state        | 間取り、全案、現在の案、revision                  |
-| GET /api/initial      | 初期配置                                          |
-| GET /api/catalog      | 家具の種類、既定寸法、色、カテゴリ                |
-| GET /api/inspect      | 現在の案での重なり、注意点、周囲の空き            |
-| POST /api/actions     | 複数の変更をまとめて保存。planId 省略時は現在の案 |
-| PUT /api/state        | revision、plans、active を指定して全案を保存      |
-| GET /api/views/latest | 写真用に保存した最新の id と案の名前              |
+家具名が重なる場合は ID を使います。座標は右が +X、下が +Y。家具は中心基準、壁・床は左上基準です。回転は時計回りです。カメラの向きは図の上が 0°、傾きは上向きが正、画角は水平です。
 
-変更は `set`、`add`（kind, x, y, props）、`remove`（id）、`camera`（props）、`door`（open）、`activate`、`copy`（name）に対応します。copy 以降の操作は複製先に適用されます。古い revision は HTTP 409 で拒否します。最新の状態を再取得して差分を確認してください。
+アシスタントは `./roomnote state` で現在の revision と案を確認し、`./roomnote --revision N --plan ID furniture move ...` のように変更します。指定した案は保存時にアクティブになります。保存後に `./roomnote inspect` で重なりと余白を確認できます。起動中のアプリは外部の保存を自動で反映します。編集中に競合した場合は編集中の案を別案として保存できます。
 
-寸法の単位は cm。右が +x、下が +y。家具は中心を基準とし、w が幅、d が奥行き、h が高さ、rot は時計回りに 90 度ずつです。壁と床は左上基準です。カメラの angle は図の上が 0 度で時計回り、tilt は上向きが正、eye は目線の高さ、fov は水平画角です。型とサンプルは `src/model.ts` を参照してください。
+写真を作る場合は `./roomnote latest` の id または依頼で指定された id に対応する `views/<id>.jpg` を構図の参照画像に、`views/<id>.json` を配置と寸法の資料にします。
 
-開発時は `npm run lint` と `npm test` で型・スタイル・配置判定・保存処理を確認できます。フロントエンドの変更後は `npm run build` で再ビルドし、ブラウザを再読み込みします。
+## 保存先
+
+リポジトリ内では `data/` を使用します。旧版の `room.json`、`initial.json`、`views/` をそのまま利用できます。旧版のサーバーは停止してから使用してください。
+
+- `room.json` に全案を自動保存します。初期配置は `initial.json`、変更前のデータは `backup/` に最大50回分残ります。
+- `views/` に構図ごとの JPEG と JSON が入ります。最新の参照は `latest.json` です。
+- 保存フォルダは「レイアウト」メニューから開けます。アプリをリポジトリ外に移動した場合の既定は `~/Library/Application Support/Roomnote/` です。データ移行時はアプリを終了してフォルダごとコピーしてください。
+- `ROOMNOTE_DATA` でアプリと CLI の保存先を明示できます。実際の間取り、写真、バックアップは Git の管理対象外にしてください。
+
+## 開発
+
+SwiftUI、AppKit、Core Graphics、RealityKit、Metal を使用しています。
+
+```sh
+swift test
+swift build
+ROOMNOTE_DATA="$PWD/tmp/native/data" ROOMNOTE_TEST_RENDER=1 .build/debug/RoomnoteDesktop
+```
+
+最後のコマンドはデバッグビルド用の描画・編集テストです。テスト専用の `tmp/native/data` を使い、アプリ画面と3D画像を `tmp/screenshots/` に書き出します。

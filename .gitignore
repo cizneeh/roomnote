@@ -1,7 +1,9 @@
-node_modules/
-public/app.js
-public/app.css
-public/model.mjs
-data/
-tmp/
+.build/
+.swiftpm/
+xcuserdata/
+*.app/
+*.dSYM/
+/roomnote
+/data
+/tmp
 .DS_Store

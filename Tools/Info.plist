@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIdentifier</key><string>local.roomnote.desktop</string>
+  <key>CFBundleName</key><string>Roomnote</string>
+  <key>CFBundleDisplayName</key><string>Roomnote</string>
+  <key>CFBundleExecutable</key><string>RoomnoteDesktop</string>
+  <key>CFBundleIconFile</key><string>Roomnote.icns</string>
+  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>2.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>ja</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>
