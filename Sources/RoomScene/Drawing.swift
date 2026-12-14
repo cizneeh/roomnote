@@ -1,27 +1,63 @@
-import AppKit
 import RoomCore
 
-extension NSColor {
-  convenience init(_ hex: String) {
-    let n = Int(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0
-    self.init(
-      srgbRed: Double(n >> 16) / 255, green: Double((n >> 8) & 255) / 255,
-      blue: Double(n & 255) / 255, alpha: 1)
+#if os(iOS)
+  import UIKit
+#else
+  import AppKit
+#endif
+
+#if os(iOS)
+  typealias NSFont = UIFont
+  typealias NSColor = UIColor
+  extension UIColor {
+    convenience init(_ hex: String) {
+      let n = Int(hex.dropFirst(), radix: 16) ?? 0
+      self.init(
+        red: CGFloat(n >> 16) / 255, green: CGFloat(n >> 8 & 255) / 255,
+        blue: CGFloat(n & 255) / 255, alpha: 1)
+    }
+    private var rgb: [CGFloat] {
+      var r: CGFloat = 0
+      var g: CGFloat = 0
+      var b: CGFloat = 0
+      getRed(&r, green: &g, blue: &b, alpha: nil)
+      return [r, g, b]
+    }
+    var hex: String {
+      "#" + rgb.map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
+    }
+    func blended(withFraction f: CGFloat, of color: UIColor) -> UIColor? {
+      let c = zip(rgb, color.rgb).map { $0 * (1 - f) + $1 * f }
+      return UIColor(red: c[0], green: c[1], blue: c[2], alpha: 1)
+    }
   }
-  var hex: String {
-    guard let c = usingColorSpace(.sRGB) else { return "#767676" }
-    return String(
-      format: "#%02x%02x%02x", Int((255 * c.redComponent).rounded()),
-      Int((255 * c.greenComponent).rounded()), Int((255 * c.blueComponent).rounded()))
+#else
+  extension NSColor {
+    package convenience init(_ hex: String) {
+      let n = Int(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0
+      self.init(
+        srgbRed: Double(n >> 16) / 255, green: Double((n >> 8) & 255) / 255,
+        blue: Double(n & 255) / 255, alpha: 1)
+    }
+    package var hex: String {
+      guard let c = usingColorSpace(.sRGB) else { return "#767676" }
+      return String(
+        format: "#%02x%02x%02x", Int((255 * c.redComponent).rounded()),
+        Int((255 * c.greenComponent).rounded()), Int((255 * c.blueComponent).rounded()))
+    }
   }
-}
+
+#endif
 
 // The same primitives back thumbnails, the editable canvas and vector export.
-final class Ink {
-  let ctx: CGContext?
+package final class Ink {
+  package let ctx: CGContext?
   let green = "#087C69", dark = "#333D3E", paper = "#FFFEFA", stone = "#ACA498"
   var svg = ""
-  init(_ ctx: CGContext? = NSGraphicsContext.current?.cgContext) { self.ctx = ctx }
+  package init(_ ctx: CGContext?) { self.ctx = ctx }
+  #if os(macOS)
+    package convenience init() { self.init(NSGraphicsContext.current?.cgContext) }
+  #endif
   func shape(_ path: CGPath, _ fill: String, _ edge: String, _ width: Double) {
     guard let ctx else { return }
     ctx.addPath(path)
@@ -35,7 +71,7 @@ final class Ink {
   func style(_ fill: String, _ edge: String, _ width: Double) -> String {
     " fill=\"\(fill.isEmpty ? "none":fill)\" stroke=\"\(edge.isEmpty ? "none":edge)\" stroke-width=\"\(width)\"/>"
   }
-  func r(
+  package func r(
     _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ fill: String, _ t: Double = 0,
     _ edge: String = "", _ width: Double = 1
   ) {
@@ -63,7 +99,7 @@ final class Ink {
         ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2),
         transform: nil), fill, edge, width)
   }
-  func line(
+  package func line(
     _ x: Double, _ y: Double, _ u: Double, _ v: Double, _ color: String, _ width: Double = 1
   ) {
     if ctx == nil {
@@ -75,7 +111,7 @@ final class Ink {
     path.addLine(to: CGPoint(x: u, y: v))
     shape(path, "", color, width)
   }
-  func text(_ string: String, _ x: Double, _ y: Double, _ size: Double, _ color: String) {
+  package func text(_ string: String, _ x: Double, _ y: Double, _ size: Double, _ color: String) {
     if ctx == nil {
       let escaped = string.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(
         of: "<", with: "&lt;"
@@ -92,7 +128,7 @@ final class Ink {
     let size = s.size()
     s.draw(at: CGPoint(x: x - size.width / 2, y: y - size.height / 2))
   }
-  func group(
+  package func group(
     _ x: Double, _ y: Double, _ angle: Double = 0, _ sx: Double = 1, _ sy: Double = 1,
     body: () -> Void
   ) {
@@ -109,7 +145,7 @@ final class Ink {
       svg += "</g>"
     }
   }
-  func art(_ f: Piece) {
+  package func art(_ f: Piece) {
     let color = f.color
     let shade = NSColor(color).blended(withFraction: 0.26, of: .black)?.hex ?? dark
     let tint = NSColor(color).blended(withFraction: 0.28, of: .white)?.hex ?? paper
@@ -277,12 +313,14 @@ final class Ink {
       }
     }
   }
-  static func thumbnail(_ f: Piece) -> NSImage {
-    NSImage(size: NSSize(width: 86, height: 53), flipped: true) { rect in
-      let k = min(81 / f.w, 49 / f.d)
-      let ink = Ink()
-      ink.group(rect.midX, rect.midY, 0, k, k) { ink.art(f) }
-      return true
+  #if os(macOS)
+    package static func thumbnail(_ f: Piece) -> NSImage {
+      NSImage(size: NSSize(width: 86, height: 53), flipped: true) { rect in
+        let k = min(81 / f.w, 49 / f.d)
+        let ink = Ink()
+        ink.group(rect.midX, rect.midY, 0, k, k) { ink.art(f) }
+        return true
+      }
     }
-  }
+  #endif
 }

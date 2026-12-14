@@ -13,6 +13,8 @@
   <key>CFBundleDevelopmentRegion</key><string>ja</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>NSLocalNetworkUsageDescription</key><string>近くのiPhoneと家具の配置を送受信します。</string>
+  <key>NSBonjourServices</key><array><string>_roomnote._tcp</string></array>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>
 </plist>

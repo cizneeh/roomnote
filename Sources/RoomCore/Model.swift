@@ -160,7 +160,18 @@ package struct Document: Codable, Equatable {
   package func validate() throws {
     let h = house
     guard (50...10000).contains(h.width), (50...10000).contains(h.depth),
-      h.doors.allSatisfy({ $0.count >= 5 }), (1...100).contains(plans.count),
+      h.doors.count <= 200, h.labels.count <= 300, h.floors.count <= 128, h.walls.count <= 1500,
+      h.doors.allSatisfy({ $0.count >= 5 && $0.allSatisfy { abs($0) <= 20000 } && $0[2] > 0 }),
+      (h.floors + h.walls).allSatisfy({
+        abs($0.x) <= 20000 && abs($0.y) <= 20000 && (0.01...10000).contains($0.w)
+          && (0.01...10000).contains($0.d) && abs($0.h ?? 0) <= 10000
+      }),
+      h.floors.reduce(0, { $0 + $1.w * $1.d }) <= 200_000_000,
+      h.labels.allSatisfy({
+        abs($0.x) <= 20000 && abs($0.y) <= 20000 && $0.text.count <= 100
+          && ($0.sub?.count ?? 0) <= 100
+      }),
+      (1...100).contains(plans.count),
       Set(plans.map(\.id)).count == plans.count, plans.contains(where: { $0.id == active })
     else { throw RoomError("間取りデータが不正です") }
     func name(_ s: String) -> Bool {

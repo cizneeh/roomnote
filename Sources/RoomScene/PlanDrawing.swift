@@ -1,9 +1,14 @@
-import AppKit
 import RoomCore
 
-struct MapTransform {
-  let scale, ox, oy: Double
-  init(
+#if os(iOS)
+  import UIKit
+#else
+  import AppKit
+#endif
+
+package struct MapTransform {
+  package let scale, ox, oy: Double
+  package init(
     _ size: CGSize, _ h: House, _ zoom: Double = 1, _ delta: CGSize = .zero, _ margin: Double = 24
   ) {
     let extra = h.doors.contains { $0[0] <= 1 } ? 87.0 : 0
@@ -14,9 +19,11 @@ struct MapTransform {
     ox = (size.width - (h.width - extra) * scale) / 2 + delta.width
     oy = (size.height - h.depth * scale) / 2 + delta.height
   }
-  func map(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - ox) / scale, y: (p.y - oy) / scale) }
-  func screen(_ p: CGPoint) -> CGPoint { CGPoint(x: ox + p.x * scale, y: oy + p.y * scale) }
-  func tip(_ c: RoomCore.Camera, _ h: House) -> CGPoint {
+  package func map(_ p: CGPoint) -> CGPoint {
+    CGPoint(x: (p.x - ox) / scale, y: (p.y - oy) / scale)
+  }
+  package func screen(_ p: CGPoint) -> CGPoint { CGPoint(x: ox + p.x * scale, y: oy + p.y * scale) }
+  package func tip(_ c: RoomCore.Camera, _ h: House) -> CGPoint {
     let x = sin(c.angle.radians)
     let y = -cos(c.angle.radians)
     let edge = min(
@@ -128,7 +135,7 @@ extension Ink {
     r(mx - w / 2, my - k * 9.5, w, 19 * k, green, 4 * k)
     text(s, mx, my, 12 * k, paper)
   }
-  func plot(
+  package func plot(
     _ h: House, _ p: Plan, _ t: MapTransform, focus: String? = nil, labels: Bool = true,
     gaps: Bool = true, camera: Bool = false, ruler: (CGPoint, CGPoint)? = nil
   ) {
@@ -215,7 +222,7 @@ extension Ink {
       }
     }
   }
-  static func vector(_ doc: Document, labels: Bool) -> Data {
+  package static func vector(_ doc: Document, labels: Bool) -> Data {
     let ink = Ink(nil)
     let size = CGSize(width: doc.house.width + 165, height: doc.house.depth + 78)
     ink.plot(doc.house, doc.plan, MapTransform(size, doc.house, 1, .zero, 35), labels: labels)

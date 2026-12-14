@@ -1,5 +1,6 @@
 import Combine
 import RoomCore
+import RoomScene
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -44,6 +45,7 @@ import UniformTypeIdentifiers
 struct Workspace: View {
   @ObservedObject var e: Editor
   @State var monitor: Any?
+  @State var showingPhone = false
   let timer = Timer.publish(every: 0.65, on: .main, in: .common).autoconnect()
   var body: some View {
     HStack(spacing: 0) {
@@ -108,6 +110,7 @@ struct Workspace: View {
         Button("やり直す", systemImage: "arrow.uturn.forward") { e.restore(redo: true) }.disabled(
           e.future.isEmpty
         ).help("やり直す")
+        Button("iPhone", systemImage: "iphone") { showingPhone = true }.help("iPhoneと連携")
         Menu {
           Button("平面図（SVG）") { e.export(.svg, Ink.vector(e.doc, labels: e.labels)) }
           Button("視点（JPEG）") { e.photo(exportOnly: true) }
@@ -129,6 +132,7 @@ struct Workspace: View {
         .buttonStyle(.borderedProminent).help("写真用の構図を保存").disabled(e.busy)
       }
     }
+    .sheet(isPresented: $showingPhone) { PhoneTransfer(e: e) }
     .sheet(item: $e.prompt) { p in Sheet(e: e, kind: p) }
     .alert(
       "Roomnote", isPresented: Binding(get: { e.message != nil }, set: { _ in e.message = nil })

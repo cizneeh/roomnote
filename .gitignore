@@ -7,3 +7,9 @@ xcuserdata/
 /data
 /tmp
 .DS_Store
+
+/iPhone/Local.xcconfig
+*.xcuserstate
+*.mobileprovision
+*.roomnote
+*.arworldmap

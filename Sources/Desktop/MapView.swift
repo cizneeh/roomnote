@@ -1,4 +1,5 @@
 import RoomCore
+import RoomScene
 import SwiftUI
 
 struct FloorView: NSViewRepresentable {
