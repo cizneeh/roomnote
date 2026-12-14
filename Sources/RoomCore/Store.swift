@@ -25,21 +25,6 @@ package struct Store {
     if let path = ProcessInfo.processInfo.environment["ROOMNOTE_DATA"] {
       return URL(fileURLWithPath: path, isDirectory: true)
     }
-    let bundle = Bundle.main.bundleURL.resolvingSymlinksInPath()
-    var folder =
-      bundle.pathExtension == "app"
-      ? bundle.deletingLastPathComponent()
-      : URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-        .deletingLastPathComponent()
-    for _ in 0..<7 {
-      if FileManager.default.fileExists(atPath: folder.appendingPathComponent("Package.swift").path)
-        && FileManager.default.fileExists(
-          atPath: folder.appendingPathComponent("Sources/RoomCore").path)
-      {
-        return folder.appendingPathComponent("data")
-      }
-      folder = folder.deletingLastPathComponent()
-    }
     return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
       .appendingPathComponent("Roomnote")
   }

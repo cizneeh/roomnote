@@ -49,6 +49,7 @@ open Roomnote.app
 ./roomnote furniture resize "音楽机" --w 140 --d 70
 ./roomnote camera set --angle 300 --eye 145 --fov 82
 ./roomnote inspect
+./roomnote path
 ./roomnote latest
 ./roomnote --help
 ```
@@ -61,11 +62,11 @@ open Roomnote.app
 
 ## 保存先
 
-リポジトリ内では `data/` を使用します。旧版の `room.json`、`initial.json`、`views/` をそのまま利用できます。旧版のサーバーは停止してから使用してください。
+アプリと CLI は共通で `~/Library/Application Support/Roomnote/` を使用します。`./roomnote path` で保存先を確認できます。アプリ本体の置き場所には依存しません。
 
 - `room.json` に全案を自動保存します。初期配置は `initial.json`、変更前のデータは `backup/` に最大50回分残ります。
 - `views/` に構図ごとの JPEG と JSON が入ります。最新の参照は `latest.json` です。
-- 保存フォルダは「レイアウト」メニューから開けます。アプリをリポジトリ外に移動した場合の既定は `~/Library/Application Support/Roomnote/` です。データ移行時はアプリを終了してフォルダごとコピーしてください。
+- 保存フォルダは「レイアウト」メニューから開けます。旧版から移行するときは、旧版のサーバーを終了して、初回起動前に `data/` の中身を上の保存先へコピーしてください。`room.json`、`initial.json`、`views/` は従来の形式のまま利用できます。
 - `ROOMNOTE_DATA` でアプリと CLI の保存先を明示できます。実際の間取り、写真、バックアップは Git の管理対象外にしてください。
 
 ## 開発

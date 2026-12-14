@@ -3,7 +3,7 @@ import RoomCore
 
 let usage = """
   roomnote [--plan ID] [--revision N] <command>
-    state | inspect | catalog | latest
+    state | inspect | catalog | latest | path
     layout list | use NAME | duplicate SOURCE NAME | door open|closed
     furniture list | move NAME [--dx CM] [--dy CM] [--x CM] [--y CM]
     furniture rotate NAME --degrees N | resize NAME [--w CM] [--d CM] [--h CM]
@@ -40,6 +40,9 @@ func run() throws {
   if let key = try option("plan") { try doc.select(key) }
   let command = try take()
   switch command {
+  case "path":
+    print(store.root.path)
+    return
   case "state":
     try show(doc)
     return
