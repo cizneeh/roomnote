@@ -45,8 +45,10 @@ final class MapView: NSView {
         }
       }
     }
+    var plan = comparison ?? e.plan
+    if comparison == nil, e.mode == .camera { plan.camera = e.camera }
     ink.plot(
-      e.doc.house, comparison ?? e.plan, t, focus: active && e.tool == .select ? e.selected : nil,
+      e.doc.house, plan, t, focus: active && e.tool == .select ? e.selected : nil,
       labels: !mini && e.labels, gaps: e.gaps, camera: comparison == nil && e.mode == .camera,
       ruler: active ? e.measuring : nil)
     if active && t.scale < 2.3 {
@@ -94,7 +96,7 @@ final class MapView: NSView {
     let q = origin
     let h = e.doc.house
     if e.mode == .camera {
-      var c = e.plan.camera
+      var c = e.camera
       let tip = t.tip(c, h)
       e.begin()
       if hypot(q.x - tip.x, q.y - tip.y) * t.scale < 14 {
@@ -173,7 +175,7 @@ final class MapView: NSView {
       c.move(x: (c.x + p.x - origin.x).rounded(), y: (c.y + p.y - origin.y).rounded(), in: h)
       e.setPoint(c, continuous: true)
     case .aim:
-      var c = e.plan.camera
+      var c = e.camera
       c.angle = (atan2(p.x - c.x, c.y - p.y) * 180 / Double.pi).rounded().wrapped
       e.setPoint(c, continuous: true)
     case .none: break

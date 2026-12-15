@@ -55,14 +55,14 @@ struct Inspector: View {
       HStack {
         Text(title)
         Spacer()
-        Text(e.plan.camera[keyPath: key].display + unit).monospacedDigit().foregroundStyle(
+        Text(e.inspectorCamera[keyPath: key].display + unit).monospacedDigit().foregroundStyle(
           .secondary)
       }
       Slider(
         value: Binding(
-          get: { e.plan.camera[keyPath: key] },
+          get: { e.inspectorCamera[keyPath: key] },
           set: { v in
-            var c = e.plan.camera
+            var c = e.camera
             c[keyPath: key] = v.rounded()
             e.setPoint(c, continuous: e.gesture != nil)
           }), in: limits, onEditingChanged: { on in if on { e.begin() } else { e.end() } }
@@ -89,7 +89,7 @@ struct Inspector: View {
           HStack {
             Text(
               e.mode == .camera && !e.bigMap
-                ? "カメラ" : e.plan.views.first(where: { $0.matches(e.plan.camera) })?.name ?? "視点"
+                ? "カメラ" : e.plan.views.first(where: { $0.matches(e.inspectorCamera) })?.name ?? "視点"
             ).font(.headline)
             Spacer()
             IconButton("arrow.up.left.and.arrow.down.right", "拡大") {
@@ -206,15 +206,15 @@ struct Inspector: View {
   }
   @ViewBuilder var camera: some View {
     Text("視点").font(.system(size: 17, weight: .semibold))
-    slider("向き", \.angle, 0...359, "°")
+    slider("向き", \.angle, 0...360, "°")
     slider("目線", \.eye, 30...220, " cm")
     slider("傾き", \.tilt, -65...65, "°")
     slider("水平画角", \.fov, 35...110, "°")
     HStack {
-      NumberBox(title: "X (cm)", value: e.plan.camera.x, range: 0...e.doc.house.width) { x in
+      NumberBox(title: "X (cm)", value: e.inspectorCamera.x, range: 0...e.doc.house.width) { x in
         e.edit { $0.plan.camera.x = x }
       }
-      NumberBox(title: "Y (cm)", value: e.plan.camera.y, range: 0...e.doc.house.depth) { y in
+      NumberBox(title: "Y (cm)", value: e.inspectorCamera.y, range: 0...e.doc.house.depth) { y in
         e.edit { $0.plan.camera.y = y }
       }
     }
@@ -234,7 +234,7 @@ struct Inspector: View {
             Label(c.name ?? "視点", systemImage: "video").lineLimit(1).frame(
               maxWidth: .infinity, alignment: .leading
             )
-            .foregroundStyle(e.plan.camera.matches(c) ? Color.accentColor : Color.primary)
+            .foregroundStyle(e.inspectorCamera.matches(c) ? Color.accentColor : Color.primary)
           }.buttonStyle(.plain)
           IconButton("minus.circle", "視点を削除") { e.edit { $0.plan.views.remove(at: i) } }
         }

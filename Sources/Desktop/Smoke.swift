@@ -1,4 +1,5 @@
 #if DEBUG
+  import ScreenCaptureKit
   import SwiftUI
   import RoomCore
   @MainActor func validateRendering(_ e: Editor) async {
@@ -13,16 +14,59 @@
       guard let view = e.viewport else { throw RoomError("no viewport") }
       try await view.jpeg().write(to: dir.appendingPathComponent(name + ".jpg"))
     }
-    func render(_ name: String) throws {
-      guard
-        let window = e.map?.window ?? e.viewport?.window
-          ?? NSApp.windows.first(where: { $0.isVisible }),
-        let v = window.contentView?.superview ?? window.contentView,
-        let bitmap = v.bitmapImageRepForCachingDisplay(in: v.bounds)
+    func render(_ name: String) async throws {
+      // Core Graphics view snapshots omit the Metal-backed preview. Grab only our own window.
+      let content = try await SCShareableContent.currentProcess
+      guard let number = (e.viewport?.window ?? e.map?.window)?.windowNumber,
+        let window = content.windows.first(where: { $0.windowID == number })
       else { throw RoomError("no content") }
-      v.cacheDisplay(in: v.bounds, to: bitmap)
-      try bitmap.representation(using: .png, properties: [:])?.write(
+      let config = SCStreamConfiguration()
+      config.showsCursor = false
+      config.ignoreShadowsSingleWindow = true
+      config.width = Int(window.frame.width)
+      config.height = Int(window.frame.height)
+      let image = try await SCScreenshotManager.captureImage(
+        contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: config)
+      try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(
         to: dir.appendingPathComponent(name + ".png"))
+    }
+    func checkLookAround() throws {
+      guard let view = e.viewport, let window = view.window else { throw RoomError("no scene") }
+      func mouse(_ type: NSEvent.EventType, _ dx: Double) -> NSEvent {
+        let location = view.convert(CGPoint(x: view.bounds.midX + dx, y: view.bounds.midY), to: nil)
+        return NSEvent.mouseEvent(
+          with: type, location: location, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+      }
+      let initial = e.doc
+      let oldPose = e.navigation.pose
+      let undoCount = e.history.count
+      precondition(view.acceptsFirstMouse(for: mouse(.leftMouseDown, 0)))
+      view.mouseDown(with: mouse(.leftMouseDown, 0))
+      view.mouseDragged(with: mouse(.leftMouseDragged, 1))
+      if e.mode == .orbit {
+        precondition(oldPose != e.navigation.pose)
+      } else {
+        precondition(e.camera.angle != initial.plan.camera.angle)
+      }
+      view.mouseDragged(with: mouse(.leftMouseDragged, 55))
+      precondition(e.doc == initial && e.history.count == undoCount)
+      let preview = e.camera
+      view.mouseUp(with: mouse(.leftMouseUp, 55))
+      if e.mode == .orbit {
+        precondition(e.doc == initial)
+        e.fit()
+      } else {
+        precondition(e.plan.camera == preview && e.history.count == undoCount + 1)
+        e.restore()
+        precondition(e.plan == initial.plan)
+        view.mouseDown(with: mouse(.leftMouseDown, 0))
+        view.mouseDragged(with: mouse(.leftMouseDragged, 40))
+        e.cancel()
+        view.mouseUp(with: mouse(.leftMouseUp, 40))
+        precondition(e.camera == initial.plan.camera && e.history.count == undoCount)
+      }
     }
     do {
       try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -30,7 +74,7 @@
       print(
         "native", NSApp.windows.map { $0.frame }, e.store.root, e.map?.bounds as Any,
         e.viewport?.bounds as Any)
-      try render("swift-plan")
+      try await render("swift-plan")
       try await photo("swift-mini")
       let first = e.doc
       if let f = e.current, let map = e.map {
@@ -60,11 +104,13 @@
       e.switchMode(.orbit)
       await wait(1300)
       try await photo("swift-orbit")
+      try checkLookAround()
       e.switchMode(.camera)
       await wait(1300)
       print("camera", e.viewport?.bounds as Any, e.map?.bounds as Any)
-      try render("swift-camera")
+      try await render("swift-camera")
       try await photo("swift-camera")
+      try checkLookAround()
       if let map = e.map {
         let c = e.plan.camera
         let t = map.transform

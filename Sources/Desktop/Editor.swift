@@ -20,6 +20,22 @@ enum Prompt: String, Identifiable {
   case info = "図面情報"
   var id: Self { self }
 }
+
+// Keep transient navigation out of the document and its app-wide change notifications.
+@MainActor @Observable final class Navigation {
+  @ObservationIgnored var orbitAngle = -14.0
+  @ObservationIgnored var elevation = 52.0
+  var orbitZoom = 1.0
+  var inspectorCamera: RoomCore.Camera?
+  @ObservationIgnored var camera: RoomCore.Camera?
+  var pose: SIMD3<Float> { [Float(orbitAngle), Float(elevation), Float(orbitZoom)] }
+
+  func endPreview() {
+    camera = nil
+    inspectorCamera = nil
+  }
+}
+
 @MainActor final class Editor: ObservableObject {
   let store: Store
   let initial: RoomCore.Document
@@ -34,9 +50,10 @@ enum Prompt: String, Identifiable {
   @Published var gaps = true
   @Published var measuring: (CGPoint, CGPoint)?
   @Published var bigMap = false
-  @Published var orbitAngle = -14.0
-  @Published var elevation = 52.0
-  @Published var orbitZoom = 1.0
+  let navigation = Navigation()
+  private var inspectorUpdatePending = false
+  var camera: RoomCore.Camera { navigation.camera ?? plan.camera }
+  var inspectorCamera: RoomCore.Camera { navigation.inspectorCamera ?? plan.camera }
   @Published var prompt: Prompt?
   @Published var message: String?
   @Published var shot: URL?
@@ -57,7 +74,7 @@ enum Prompt: String, Identifiable {
   var current: Piece? { plan.items.first { $0.id == selected } }
   var conflicts: [Piece] { plan.items.filter { !plan.measure($0, in: doc.house).clear } }
   var points: [String] { ["左", "上", "右", "下"] }
-  var scale: Double { mode == .orbit ? orbitZoom : zoom }
+  var scale: Double { mode == .orbit ? navigation.orbitZoom : zoom }
   var request: String {
     let id = shot?.deletingPathExtension().lastPathComponent ?? ""
     return "Roomnote の視点 \(id) を使って、家具配置とカメラを保った写真風の室内画像を作って。"
@@ -113,13 +130,19 @@ enum Prompt: String, Identifiable {
   func begin() { if gesture == nil { gesture = doc } }
   func cancel() {
     if let old = gesture {
+      navigation.endPreview()
       doc = old
       gesture = nil
+      viewport?.position()
     }
   }
   func end() {
     guard let old = gesture else { return }
     gesture = nil
+    if let camera = navigation.camera {
+      navigation.endPreview()
+      doc.plan.camera = camera
+    }
     guard old != doc else { return }
     if persist(previous: old) {
       history.append(old)
@@ -167,8 +190,24 @@ enum Prompt: String, Identifiable {
   }
   func setPoint(_ c: RoomCore.Camera, continuous: Bool = false) {
     if continuous {
+      guard c != camera else { return }
       begin()
-      doc.plan.camera = c
+      navigation.camera = c
+      viewport?.position()
+      if viewport?.source == nil {
+        navigation.inspectorCamera = c
+        map?.needsDisplay = true
+      } else if !inspectorUpdatePending {
+        // Sample the latest pose for the inspector without delaying the next frame.
+        inspectorUpdatePending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 30) { [weak self] in
+          guard let self else { return }
+          self.inspectorUpdatePending = false
+          guard let preview = self.navigation.camera else { return }
+          self.navigation.inspectorCamera = preview
+          self.map?.needsDisplay = true
+        }
+      }
     } else {
       edit { $0.plan.camera = c }
     }
@@ -210,14 +249,15 @@ enum Prompt: String, Identifiable {
   func fit() {
     zoom = 1
     pan = .zero
-    orbitAngle = -14
-    elevation = 52
-    orbitZoom = 1
+    navigation.orbitAngle = -14
+    navigation.elevation = 52
+    navigation.orbitZoom = 1
     measuring = nil
   }
   func zoomBy(_ n: Double) {
     if mode == .orbit {
-      orbitZoom = (orbitZoom * n).limited(0.45, 4)
+      navigation.orbitZoom = (navigation.orbitZoom * n).limited(0.45, 4)
+      viewport?.position()
     } else {
       zoom = (zoom * n).limited(0.5, 6)
     }

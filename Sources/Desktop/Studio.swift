@@ -1,5 +1,6 @@
 import CoreImage
 import Metal
+@preconcurrency import QuartzCore
 import RealityKit
 import RoomCore
 import RoomScene
@@ -34,10 +35,11 @@ struct SceneView: NSViewRepresentable {
   let lens = PerspectiveCamera()
   let renderer = try? RealityRenderer()
   let device = MTLCreateSystemDefaultDevice()
-  let ci = CIContext()
-  var displayed: NSImage?
-  var refreshNeeded = false
-  var drawing = false
+  lazy var ci = CIContext()
+  private let surface = CAMetalLayer()
+  override func makeBackingLayer() -> CALayer { surface }
+  private var refreshNeeded = false
+  private var drawing = false
   var lastRect = CGSize.zero
   var lastPlan: Plan?
   var lastPose: Vec?
@@ -53,6 +55,12 @@ struct SceneView: NSViewRepresentable {
   var usingOrbit: Bool { editor?.mode == .orbit }
   override init(frame: NSRect) {
     super.init(frame: frame)
+    surface.device = device
+    surface.pixelFormat = .bgra8Unorm_srgb
+    surface.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+    surface.framebufferOnly = false
+    wantsLayer = true
+    layerContentsRedrawPolicy = .never
     renderer?.cameraSettings.colorBackground = .color(NSColor("#E9EDE9").cgColor)
     renderer?.cameraSettings.antialiasing = .multisample4X
     renderer?.lighting.resource = Self.sky
@@ -73,16 +81,22 @@ struct SceneView: NSViewRepresentable {
       position()
     }
   }
-  override func draw(_ dirtyRect: NSRect) {
-    displayed?.draw(in: bounds)
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window != nil { position() }
   }
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    position()
+  }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
   func update(_ e: Editor) {
     editor = e
     e.viewport = self
     let h = e.doc.house
     let p = e.plan
-    let pose = Vec(Float(e.orbitAngle), Float(e.elevation), Float(e.orbitZoom))
+    let pose = usingOrbit ? e.navigation.pose : nil
     if usingOrbit == lastOrbit && p == lastPlan && h == lastHouse && pose == lastPose { return }
     lastPlan = p
     lastPose = pose
@@ -129,19 +143,20 @@ struct SceneView: NSViewRepresentable {
   func position() {
     guard let e = editor, bounds.height > 0, bounds.width > 0 else { return }
     let h = e.doc.house
-    let c = e.plan.camera
     if usingOrbit {
-      let a = e.orbitAngle.radians
-      let b = e.elevation.radians
+      lastPose = e.navigation.pose
+      let a = e.navigation.orbitAngle.radians
+      let b = e.navigation.elevation.radians
       let target = xyz(h.width / 2, h.depth / 2, 35)
       let aspect = bounds.width / bounds.height
       let width = h.width * abs(cos(a)) + h.depth * abs(sin(a))
       let height = (h.depth * abs(cos(a)) + h.width * abs(sin(a))) * sin(b) + 95 * cos(b)
-      let distance = max(width / aspect, height) * 0.035 / e.orbitZoom
+      let distance = max(width / aspect, height) * 0.035 / e.navigation.orbitZoom
       let dir = Vec(Float(sin(a) * cos(b)), Float(sin(b)), Float(cos(a) * cos(b)))
       lens.camera = PerspectiveCameraComponent(near: 0.01, far: 500, fieldOfViewInDegrees: 19)
       lens.look(at: target, from: target + Float(distance) * dir, relativeTo: nil)
     } else {
+      let c = e.camera
       lens.camera = PerspectiveCameraComponent(
         near: 0.015, far: 80, fieldOfViewInDegrees: Float(c.fov),
         fieldOfViewOrientation: .horizontal)
@@ -158,8 +173,8 @@ struct SceneView: NSViewRepresentable {
       return
     }
     start = event.locationInWindow
-    startYaw = e.orbitAngle
-    startElevation = e.elevation
+    startYaw = e.navigation.orbitAngle
+    startElevation = e.navigation.elevation
     source = e.plan.camera
     if !usingOrbit { e.begin() }
   }
@@ -168,11 +183,12 @@ struct SceneView: NSViewRepresentable {
     let dx = event.locationInWindow.x - start.x
     let dy = event.locationInWindow.y - start.y
     if usingOrbit {
-      e.orbitAngle = startYaw - dx * 0.36
-      e.elevation = (startElevation - dy * 0.28).limited(12, 89)
+      e.navigation.orbitAngle = startYaw - dx * 0.36
+      e.navigation.elevation = (startElevation - dy * 0.28).limited(12, 89)
+      position()
     } else {
-      c.angle = (c.angle - dx * 0.17).rounded().wrapped
-      c.tilt = (c.tilt - dy * 0.17).rounded().limited(-65, 65)
+      c.angle = (c.angle - dx * 0.17).wrapped
+      c.tilt = (c.tilt - dy * 0.17).limited(-65, 65)
       e.setPoint(c, continuous: true)
     }
   }
@@ -186,27 +202,53 @@ struct SceneView: NSViewRepresentable {
   override func magnify(with event: NSEvent) {
     if usingOrbit { editor?.zoomBy(1 + event.magnification) }
   }
-  func requestFrame() {
-    refreshNeeded = true
-    guard !drawing else { return }
+  // Only one render may run at a time. Coalesce any intervening inputs into the next pose.
+  private func requestFrame() {
+    guard let window, bounds.width > 0, bounds.height > 0 else { return }
+    guard !drawing else {
+      refreshNeeded = true
+      return
+    }
+    refreshNeeded = false
+    let k = min(max(1.5, window.backingScaleFactor), 1800 / bounds.width)
+    let size = CGSize(
+      width: max(2, floor(bounds.width * k)), height: max(2, floor(bounds.height * k)))
+    if surface.drawableSize != size { surface.drawableSize = size }
     drawing = true
     Task {
-      defer { drawing = false }
-      while refreshNeeded && bounds.width > 0 && bounds.height > 0 {
-        refreshNeeded = false
-        let k = min(max(1.5, window?.backingScaleFactor ?? 2), 1800 / bounds.width)
-        do {
-          let image = try await frameImage(Int(bounds.width * k), Int(bounds.height * k))
-          displayed = NSImage(cgImage: image, size: bounds.size)
-          needsDisplay = true
-        } catch {
-          editor?.message = error.localizedDescription
-          break
-        }
-      }
+      let drawable = await Self.nextDrawable(surface)
+      submit(drawable)
     }
   }
-  func frameImage(_ width: Int, _ height: Int) async throws -> CGImage {
+  // Metal may wait for the display to release a drawable. Keep that wait off the main actor.
+  nonisolated private static func nextDrawable(_ surface: CAMetalLayer) async -> CAMetalDrawable? {
+    surface.nextDrawable()
+  }
+  private func submit(_ drawable: CAMetalDrawable?) {
+    guard let drawable, window != nil else {
+      finishFrame()
+      return
+    }
+    do {
+      guard let renderer else { throw RoomError("3Dの初期化に失敗しました") }
+      let output = try RealityRenderer.CameraOutput(
+        .singleProjection(colorTexture: drawable.texture))
+      try renderer.updateAndRender(
+        deltaTime: 1 / 60, cameraOutput: output,
+        onComplete: { [weak self] _ in
+          drawable.present()
+          DispatchQueue.main.async { self?.finishFrame() }
+        })
+    } catch {
+      drawing = false
+      editor?.message = error.localizedDescription
+    }
+  }
+  private func finishFrame() {
+    drawing = false
+    if refreshNeeded { requestFrame() }
+  }
+  private func frameImage(_ width: Int, _ height: Int) async throws -> CGImage {
     guard let renderer else { throw RoomError("3Dの初期化に失敗しました") }
     let desc = MTLTextureDescriptor.texture2DDescriptor(
       pixelFormat: .bgra8Unorm_srgb, width: max(2, width), height: max(2, height), mipmapped: false)
@@ -230,6 +272,8 @@ struct SceneView: NSViewRepresentable {
   }
   func jpeg() async throws -> Data {
     while drawing { try await Task.sleep(for: .milliseconds(10)) }
+    drawing = true
+    defer { finishFrame() }
     let cg = try await frameImage(1536, 1024)
     guard
       let jpeg = NSBitmapImageRep(cgImage: cg).representation(
